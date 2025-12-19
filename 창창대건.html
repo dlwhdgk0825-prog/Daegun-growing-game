@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2050: 대건이와 재활용 도감</title>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+    <style>
+        :root { --bg-color: #2D3436; }
+        body { margin: 0; padding: 0; background-color: var(--bg-color); font-family: 'Jua', sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; overflow: hidden; transition: 1.5s; }
+        
+        /* 레이어 설정 */
+        #intro-overlay, #ending-overlay { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 40px; text-align: center; }
+        #intro-overlay { background: rgba(0,0,0,0.95); color: white; }
+        #ending-overlay { background: linear-gradient(to bottom, #55EFC4, #81C784); display: none; color: #2D3436; z-index: 2000; }
+        
+        .story-text { max-width: 600px; font-size: 22px; margin-bottom: 25px; opacity: 0; display: none; transition: 1s; }
+        .story-text.active { opacity: 1; display: block; }
+        .highlight { color: #81C784; font-size: 28px; }
+        .btn-main { padding: 15px 40px; font-size: 24px; background: #FF7043; color: white; border: none; border-radius: 50px; cursor: pointer; display: none; box-shadow: 0 5px 0 #D84315; font-family: 'Jua'; }
+
+        /* 메인 게임 UI */
+        #app-container { width: 95%; max-width: 1100px; display: none; flex-direction: column; gap: 20px; }
+        #top-ui { background: rgba(255, 255, 255, 0.95); padding: 15px 25px; border-radius: 20px; border: 4px solid #5D4037; }
+        .info-row { display: flex; justify-content: space-between; align-items: center; }
+        .heart { font-size: 22px; }
+        .heart.broken { filter: grayscale(100%); opacity: 0.2; }
+        #xp-container { width: 100%; height: 20px; background: #3E2723; border-radius: 10px; border: 3px solid #FFF; overflow: hidden; margin-top: 10px; }
+        #xp-bar { width: 0%; height: 100%; background: linear-gradient(90deg, #FFEB3B, #FBC02D); transition: width 0.5s; }
+
+        #main-content { display: flex; gap: 20px; width: 100%; flex-wrap: wrap; }
+        #game-stage { flex: 2; min-width: 350px; height: 500px; position: relative; border: 6px solid #5D4037; border-radius: 25px; background: rgba(255,255,255,0.2); overflow: hidden; display: flex; justify-content: center; align-items: flex-end; }
+        #daegun-character { height: 90%; z-index: 2; transition: 0.3s; }
+        #speech-bubble { position: absolute; top: 10%; left: 50%; transform: translateX(-50%) scale(0); background: #FFF; padding: 12px 24px; border-radius: 25px; border: 3px solid #3E2723; font-size: 18px; z-index: 10; transition: 0.3s; }
+
+        /* 도감 및 컨트롤 패널 */
+        #side-panel { flex: 1; min-width: 300px; display: flex; flex-direction: column; gap: 20px; }
+        .panel-box { background: #FFFBF0; padding: 20px; border: 4px solid #5D4037; border-radius: 25px; text-align: center; }
+        
+        #book-list { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 10px; text-align: left; }
+        .book-item { background: #EFEBE9; padding: 12px 18px; border-radius: 10px; font-size: 18px; border: 2px solid #D7CCC8; }
+        .book-count { float: right; color: #FF7043; font-weight: bold; }
+
+        .upload-label { display: block; padding: 12px; background: #FF7043; color: white; border-radius: 15px; cursor: pointer; margin-top: 10px; font-size: 18px; }
+        #preview { width: 100%; border-radius: 15px; margin-top: 10px; display: none; border: 2px solid #5D4037; }
+    </style>
+</head>
+<body>
+
+    <div id="ending-overlay">
+        <h1>🌍 지구의 영웅, 대건이! 🌍</h1>
+        <p id="ending-msg" style="font-size: 22px;"></p>
+        <div id="final-stats" style="margin: 20px 0; font-size: 20px;"></div>
+        <button class="btn-main" style="display:block;" onclick="location.reload()">새로운 정화 시작</button>
+    </div>
+
+    <div id="intro-overlay">
+        <div class="story-text" id="s1">서기 <span class="highlight">2050년</span>... 지구가 쓰레기로 가득합니다.</div>
+        <div class="story-text" id="s2">당신은 폐허 속에서 신비한 <span class="highlight">돌연변이</span>를 발견했습니다.</div>
+        <div class="story-text" id="s3">이 아이는 재활용품을 정화해 에너지를 얻는 힘이 있습니다.</div>
+        <div class="story-text" id="s4">당신은 아이에게 <span class="highlight">'대건이'</span>라는 이름을 붙여주었습니다.</div>
+        <div class="story-text" id="s5">플라스틱과 캔을 정화해 지구를 <span class="highlight">다시 푸르게</span> 바꿔주세요!</div>
+        <button id="start-btn" class="btn-main" onclick="startGame()">정화 작전 시작</button>
+    </div>
+
+    <div id="app-container">
+        <div id="top-ui">
+            <div class="info-row">
+                <div style="font-size: 24px;">🌱 Lv.<span id="lv-num">1</span> <span id="lv-name">씨앗 대건이</span></div>
+                <div id="hearts">
+                    <span id="h1" class="heart">❤️</span><span id="h2" class="heart">❤️</span><span id="h3" class="heart">❤️</span><span id="h4" class="heart">❤️</span><span id="h5" class="heart">❤️</span>
+                </div>
+            </div>
+            <div id="xp-container"><div id="xp-bar"></div></div>
+        </div>
+
+        <div id="main-content">
+            <div id="game-stage">
+                <div id="speech-bubble">정화할 준비 됐어요!</div>
+                <img id="daegun-character" src="lv1.png">
+            </div>
+
+            <div id="side-panel">
+                <div class="panel-box">
+                    <h3 style="margin:0;">📔 환경 정화 도감</h3>
+                    <div id="book-list">
+                        <div class="book-item">플라스틱 정화 <span id="count-plastic" class="book-count">0</span></div>
+                        <div class="book-item">캔(금속) 정화 <span id="count-can" class="book-count">0</span></div>
+                    </div>
+                </div>
+
+                <div class="panel-box">
+                    <label class="upload-label">
+                        재활용품 사진 선택
+                        <input type="file" style="display:none" accept="image/*" onchange="handleImage(this)">
+                    </label>
+                    <img id="preview">
+                </div>
+            </div>
+        </div>
+    </div>
+
+<script>
+    const storyLines = document.querySelectorAll('.story-text');
+    let storyIdx = 0;
+    const worldColors = ["#2D3436", "#636E72", "#2ECC71", "#00B894", "#55EFC4"];
+    
+    let usedPhotos = new Set();
+    let stats = { plastic: 0, can: 0 };
+
+    function showNextStory() {
+        if(storyIdx < storyLines.length) {
+            storyLines[storyIdx].classList.add('active');
+            storyIdx++;
+            setTimeout(showNextStory, 2000);
+        } else {
+            document.getElementById('start-btn').style.display = 'block';
+        }
+    }
+    window.onload = showNextStory;
+
+    function startGame() {
+        document.getElementById('intro-overlay').style.display = 'none';
+        document.getElementById('app-container').style.display = 'flex';
+        initAI();
+    }
+
+    const URL = "https://teachablemachine.withgoogle.com/models/3zWFqraCy/"; 
+    const levelData = [
+        { name: "씨앗 대건이", max: 100, img: "lv1.png" },
+        { name: "새싹 대건이", max: 300, img: "new_daegun.png" },
+        { name: "쑥쑥 대건이", max: 600, img: "lv3.png" },
+        { name: "꽃 대건이", max: 1000, img: "lv4.png" },
+        { name: "지구 수호자", max: 1500, img: "lv5.png" }
+    ];
+
+    let model, lv = 0, exp = 0, hp = 5;
+
+    async function initAI() {
+        model = await tmImage.load(URL+"model.json", URL+"metadata.json");
+    }
+
+    async function handleImage(input) {
+        if(!input.files[0]) return;
+        const file = input.files[0];
+        const photoId = file.name + file.size + file.lastModified;
+
+        if(usedPhotos.has(photoId)) {
+            say("이미 사용한 사진이에요!");
+            return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            const img = document.getElementById('preview');
+            img.src = e.target.result; img.style.display = 'block';
+            img.onload = () => predict(img, photoId);
+        };
+        reader.readAsDataURL(file);
+    }
+
+    async function predict(img, photoId) {
+        const prediction = await model.predict(img);
+        let bestClass = "";
+        let maxProb = 0;
+
+        // 1순위 결과 추출
+        for (let i = 0; i < prediction.length; i++) {
+            if (prediction[i].probability > maxProb) {
+                maxProb = prediction[i].probability;
+                bestClass = prediction[i].className;
+            }
+        }
+
+        // 판정 로직: '플라스틱' 또는 '캔'이 1등이고 확률이 60% 이상일 때
+        if ((bestClass.includes("플라스틱") || bestClass.includes("캔")) && maxProb > 0.6) {
+            usedPhotos.add(photoId);
+            exp += 50;
+            
+            // 도감 카운트 업데이트
+            if(bestClass.includes("플라스틱")) stats.plastic++;
+            else if(bestClass.includes("캔")) stats.can++;
+            
+            updateBookUI();
+            say(`${bestClass} 정화 완료!`);
+            confetti({ particleCount: 100, spread: 70 });
+        } else {
+            // 배경이거나 확률이 낮을 때
+            hp--;
+            const h = document.getElementById('h' + (hp + 1));
+            if (h) h.classList.add('broken');
+            
+            if(bestClass.includes("배경")) say("이건 쓰레기가 아니에요!");
+            else say("정화하기 어려운 물건이에요.");
+        }
+        updateUI();
+    }
+
+    function updateBookUI() {
+        document.getElementById('count-plastic').innerText = stats.plastic;
+        document.getElementById('count-can').innerText = stats.can;
+    }
+
+    function say(t) {
+        const b = document.getElementById('speech-bubble');
+        b.innerText = t; b.style.transform = "translateX(-50%) scale(1)";
+        setTimeout(() => b.style.transform = "translateX(-50%) scale(0)", 2000);
+    }
+
+    function updateUI() {
+        const data = levelData[lv];
+        document.getElementById('xp-bar').style.width = (exp / data.max * 100) + "%";
+        document.getElementById('lv-num').innerText = lv + 1;
+        document.getElementById('lv-name').innerText = data.name;
+
+        if(exp >= data.max) {
+            if(lv < levelData.length - 1) {
+                lv++; exp = 0;
+                document.getElementById('daegun-character').src = levelData[lv].img;
+                document.body.style.setProperty('--bg-color', worldColors[lv]);
+                alert(`${levelData[lv].name}(으)로 진화! 지구가 맑아집니다.`);
+                updateUI();
+            } else {
+                showEnding();
+            }
+        }
+        if(hp <= 0) { alert("지구가 오염되었습니다..."); location.reload(); }
+    }
+
+    function showEnding() {
+        const end = document.getElementById('ending-overlay');
+        document.getElementById('ending-msg').innerText = "플라스틱과 캔을 모두 정화하여 지구가 푸른빛을 되찾았습니다!";
+        document.getElementById('final-stats').innerHTML = `
+            <b>[정화 보고서]</b><br>
+            플라스틱: ${stats.plastic}개 정화<br>
+            캔(금속): ${stats.can}개 정화<br>
+            총 ${usedPhotos.size}번의 환경 보호 실천!
+        `;
+        end.style.display = 'flex';
+        confetti({ particleCount: 300, spread: 100 });
+    }
+</script>
+</body>
+</html>
